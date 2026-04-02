@@ -2,7 +2,7 @@ import logging
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from app.agents import create_supervisor_agent
+from app.agents import create_team_lead_workflow
 
 # Configure logging
 logging.basicConfig(
@@ -12,43 +12,39 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
-agent = create_supervisor_agent()
+
+# Team lead multi-agent workflow
+team_lead = create_team_lead_workflow()
 
 
 class Query(BaseModel):
     question: str
 
 
-@app.post("/chat")
-def chat(q: Query):
-    logger.info(f"Received question: {q.question}")
+@app.post("/analyze")
+def analyze_case(q: Query):
+    """
+    Team lead multi-agent workflow for case analysis
 
-    response = agent.invoke({
-        "messages": [
-            {"role": "user", "content": q.question}
-        ]
+    This endpoint:
+    1. Fetches case and Jira data
+    2. Filters PII/sensitive data
+    3. Routes to appropriate technical experts
+    4. Synthesizes expert recommendations
+    5. Returns final analysis
+    """
+    logger.info(f"[TeamLead] Received case query: {q.question}")
+
+    result = team_lead.invoke({
+        "messages": [{"role": "user", "content": q.question}]
     })
 
-    # Log all messages and tool calls
-    for i, msg in enumerate(response["messages"]):
-        msg_type = getattr(msg, 'type', 'unknown')
-        logger.info(f"Message {i}: type={msg_type}")
+    # Return the final synthesized recommendation
+    final_message = result["messages"][-1].content
+    logger.info(f"[TeamLead] Final recommendation ready")
 
-        if hasattr(msg, 'tool_calls') and msg.tool_calls:
-            for tool_call in msg.tool_calls:
-                logger.info(f"  Tool call: {tool_call.get('name', 'unknown')} - Args: {tool_call.get('args', {})}")
-
-        if msg.content:
-            logger.info(f"  Content: {msg.content[:100]}...")
-
-    # Get the last AI message that has actual content (not tool calls)
-    for msg in reversed(response["messages"]):
-        if hasattr(msg, 'type') and msg.type == 'ai':
-            if msg.content and not (hasattr(msg, 'tool_calls') and msg.tool_calls):
-                logger.info(f"Final response: {msg.content}")
-                return {"response": msg.content}
-
-    # Fallback to last message
-    final_content = response["messages"][-1].content
-    logger.info(f"Final response (fallback): {final_content}")
-    return {"response": final_content}
+    return {
+        "response": final_message,
+        "case_id": result.get("case_id"),
+        "experts_consulted": list(result.get("expert_consultations", {}).keys())
+    }

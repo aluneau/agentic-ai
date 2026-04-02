@@ -1,3 +1,3 @@
-from .supervisor import create_supervisor_agent
+from .team_lead import create_team_lead_workflow
 
-__all__ = ["create_supervisor_agent"]
+__all__ = ["create_team_lead_workflow"]
